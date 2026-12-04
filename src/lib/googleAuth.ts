@@ -66,11 +66,14 @@ try {
   // ignore
 }
 
-function createProvider(loginHint?: string): GoogleAuthProvider {
+function createProvider(loginHint?: string, forceSelectAccount = false): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();
   SCOPES.forEach((scope) => provider.addScope(scope));
-  if (loginHint) {
-    provider.setCustomParameters({ login_hint: loginHint });
+  const params: Record<string, string> = {};
+  if (loginHint && !forceSelectAccount) params.login_hint = loginHint;
+  if (forceSelectAccount) params.prompt = 'select_account';
+  if (Object.keys(params).length) {
+    provider.setCustomParameters(params);
   }
   return provider;
 }
@@ -78,13 +81,21 @@ function createProvider(loginHint?: string): GoogleAuthProvider {
 function buildUnauthorizedDomainMessage(): string {
   const host =
     typeof window !== 'undefined' ? window.location.hostname : '(ไม่ทราบโดเมน)';
+  const origin =
+    typeof window !== 'undefined' ? window.location.origin : `https://${host}`;
   const projectId = firebaseConfig.projectId || 'gen-lang-client-0992462895';
+  const clientId =
+    (firebaseConfig as { oAuthClientId?: string }).oAuthClientId || '';
   return (
-    `โดเมน "${host}" ยังไม่ได้รับอนุญาตใน Firebase Authentication (auth/unauthorized-domain)\n\n` +
-    `วิธีแก้ไข (ทำครั้งเดียว):\n` +
+    `โดเมนนี้ยังไม่ได้รับอนุญาตให้เข้าสู่ระบบ Google\n` +
+    `Origin ปัจจุบัน: ${origin}\n\n` +
+    `วิธีแก้ไข (แนะนำ — ทำครั้งเดียวใน Firebase Console):\n` +
     `1. เปิด Firebase Console โปรเจกต์ "${projectId}" → Authentication → Settings → Authorized domains\n` +
-    `2. กด Add domain แล้วเพิ่ม:\n${host}\n` +
-    `3. ถ้าใช้ Google Cloud Console (OAuth Client ID) ให้เพิ่ม https://${host} ใน Authorized JavaScript origins ด้วย แล้วลอง Sign in ใหม่อีกครั้ง`
+    `2. กด Add domain แล้วเพิ่ม:\n${host}\n\n` +
+    `หรือถ้าตั้งค่าใน Google Cloud Console → APIs & Services → Credentials` +
+    (clientId ? ` (${clientId})` : '') +
+    `:\n• เพิ่ม ${origin} ลงใน "Authorized JavaScript origins"\n` +
+    `• และตรวจสอบว่าอีเมลที่ใช้ล็อกอินถูกเพิ่มใน Test users (หากแอปยังอยู่ในสถานะ Testing)`
   );
 }
 
@@ -123,7 +134,8 @@ function loadGisScript(): Promise<void> {
 }
 
 async function gisSignIn(
-  loginHint?: string
+  loginHint?: string,
+  forceSelectAccount = false
 ): Promise<{ user: GoogleSessionUser; accessToken: string }> {
   const clientId = (firebaseConfig as { oAuthClientId?: string }).oAuthClientId;
   if (!clientId) {
@@ -140,7 +152,7 @@ async function gisSignIn(
     const client = oauth2.initTokenClient({
       client_id: clientId,
       scope: SCOPES.join(' '),
-      hint: loginHint || undefined,
+      hint: forceSelectAccount ? undefined : loginHint || undefined,
       callback: (resp: GisTokenResponse) => {
         if (settled) return;
         settled = true;
@@ -153,7 +165,7 @@ async function gisSignIn(
           }
           resolve({
             user: {
-              email: loginHint || 'Google Account (เชื่อมต่อ Sheets แล้ว)',
+              email: (!forceSelectAccount && loginHint) || 'Google Account (เชื่อมต่อ Sheets แล้ว)',
               displayName: 'Google Account',
             },
             accessToken: cachedAccessToken,
@@ -186,7 +198,7 @@ async function gisSignIn(
         reject(new Error(err?.message || buildUnauthorizedDomainMessage()));
       },
     });
-    client.requestAccessToken({ prompt: '' });
+    client.requestAccessToken({ prompt: forceSelectAccount ? 'select_account' : '' });
   });
 }
 
@@ -224,16 +236,22 @@ export function initAuth(
 }
 
 export async function googleSignIn(
-  loginHint?: string
+  loginHint?: string,
+  forceSelectAccount = false
 ): Promise<{ user: GoogleSessionUser; accessToken: string }> {
   try {
     isSigningIn = true;
     if (preferGisFallback) {
-      return await gisSignIn(loginHint);
+      try {
+        return await gisSignIn(loginHint, forceSelectAccount);
+      } catch (gisErr) {
+        preferGisFallback = false;
+        throw gisErr;
+      }
     }
 
     await persistenceReady;
-    const provider = createProvider(loginHint);
+    const provider = createProvider(loginHint, forceSelectAccount);
     try {
       const result = await signInWithPopup(auth, provider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -251,22 +269,30 @@ export async function googleSignIn(
         String(e?.message || '').includes('auth/unauthorized-domain');
       if (!isUnauthorizedDomain) throw err;
 
-      // Switch to Google Identity Services OAuth token client fallback
+      // Try Google Identity Services OAuth token client fallback
       preferGisFallback = true;
       try {
-        return await gisSignIn(loginHint);
+        return await gisSignIn(loginHint, forceSelectAccount);
       } catch (gisErr: unknown) {
         const ge = gisErr as { message?: string };
-        // If popup was blocked after async Firebase failure, tell user to click once more (next click hits GIS synchronously)
+        // If popup was blocked after async Firebase failure, keep preferGisFallback=true so next click triggers GIS synchronously
         if (String(ge?.message || '').includes('ป๊อปอัป')) {
           throw gisErr;
         }
+        preferGisFallback = false;
         throw new Error(buildUnauthorizedDomainMessage());
       }
     }
   } finally {
     isSigningIn = false;
   }
+}
+
+export async function switchGoogleAccount(): Promise<{
+  user: GoogleSessionUser;
+  accessToken: string;
+}> {
+  return googleSignIn(undefined, true);
 }
 
 export function getAccessToken(): string | null {

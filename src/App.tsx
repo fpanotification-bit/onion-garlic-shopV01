@@ -31,6 +31,7 @@ import {
   ensureValidToken,
   googleSignIn,
   initAuth,
+  switchGoogleAccount,
 } from './lib/googleAuth';
 import {
   describeSyncSummary,
@@ -351,6 +352,26 @@ export default function App() {
       await showAlert(
         e?.message || 'เข้าสู่ระบบ Google ไม่สำเร็จ กรุณาลองอีกครั้ง',
         'เข้าสู่ระบบไม่สำเร็จ'
+      );
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleSwitchGoogleAccount = async () => {
+    setIsLoggingIn(true);
+    try {
+      const result = await switchGoogleAccount();
+      setUser(result.user);
+      setHasToken(true);
+    } catch (err: unknown) {
+      const e = err as { code?: string; message?: string };
+      if (e?.code === 'auth/popup-closed-by-user' || e?.code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      await showAlert(
+        e?.message || 'สลับบัญชี Google ไม่สำเร็จ กรุณาลองอีกครั้ง',
+        'สลับบัญชีไม่สำเร็จ'
       );
     } finally {
       setIsLoggingIn(false);
@@ -1199,6 +1220,7 @@ export default function App() {
         hasToken={hasToken}
         isLoggingIn={isLoggingIn}
         onSignIn={handleGoogleSignIn}
+        onSwitchAccount={handleSwitchGoogleAccount}
         runWithToken={runWithToken}
         sheetConfig={sheetConfig}
         hasUnsynced={hasUnsynced}

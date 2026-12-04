@@ -76,6 +76,7 @@ interface GoogleSheetsModalProps {
   hasToken: boolean;
   isLoggingIn: boolean;
   onSignIn: () => Promise<void>;
+  onSwitchAccount: () => Promise<void>;
   runWithToken: <T>(fn: (token: string) => Promise<T>) => Promise<T>;
   sheetConfig: SheetConfig | null;
   hasUnsynced: boolean;
@@ -100,6 +101,7 @@ export function GoogleSheetsModal({
   hasToken,
   isLoggingIn,
   onSignIn,
+  onSwitchAccount,
   runWithToken,
   sheetConfig,
   hasUnsynced,
@@ -343,13 +345,23 @@ export function GoogleSheetsModal({
                 </div>
               )}
             </div>
-            <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               {!user ? (
                 <GoogleSignInButton onClick={onSignIn} loading={isLoggingIn} />
               ) : (
-                <span className="pill">
-                  {hasToken ? '✓ พร้อมซิงก์' : '✓ ล็อกอินอยู่ (ต่อสิทธิ์อัตโนมัติเมื่อกดซิงก์)'}
-                </span>
+                <>
+                  <span className="pill">
+                    {hasToken ? '✓ พร้อมซิงก์' : '✓ ล็อกอินอยู่ (ต่อสิทธิ์อัตโนมัติเมื่อกดซิงก์)'}
+                  </span>
+                  <button
+                    type="button"
+                    className="secondary small"
+                    disabled={busy || isLoggingIn}
+                    onClick={onSwitchAccount}
+                  >
+                    {isLoggingIn ? 'กำลังสลับ...' : '🔄 สลับบัญชี Google'}
+                  </button>
+                </>
               )}
             </div>
           </div>

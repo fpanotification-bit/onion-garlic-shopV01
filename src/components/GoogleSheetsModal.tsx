@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { User } from 'firebase/auth';
+import type { GoogleSessionUser } from '../lib/googleAuth';
 import type { SheetConfig, ShopDB } from '../types/shop';
 import {
   ARCHIVE_TABS,
@@ -72,7 +72,7 @@ interface GoogleSheetsModalProps {
   open: boolean;
   onClose: () => void;
   db: ShopDB;
-  user: User | null;
+  user: GoogleSessionUser | null;
   hasToken: boolean;
   isLoggingIn: boolean;
   onSignIn: () => Promise<void>;

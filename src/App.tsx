@@ -1,5 +1,5 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
-import type { User } from 'firebase/auth';
+import type { GoogleSessionUser } from './lib/googleAuth';
 import type {
   ArchivedSheetData,
   Bill,
@@ -192,7 +192,7 @@ export default function App() {
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
 
   // Google Auth + Google Sheets state (session-long login + permanent sheet binding)
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<GoogleSessionUser | null>(null);
   const [hasToken, setHasToken] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [sheetConfig, setSheetConfigState] = useState<SheetConfig | null>(() =>
